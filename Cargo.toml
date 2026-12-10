@@ -1,0 +1,10 @@
+[workspace]
+members = ["bx", "xtask"]
+# Firmware crates target the consoles' CPUs and build with nightly
+# (`cargo xtask build <console>`); they are not workspace members.
+exclude = ["firmware/psx"]
+resolver = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

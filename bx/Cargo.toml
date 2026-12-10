@@ -1,0 +1,10 @@
+[package]
+name = "aruanbx"
+version = "0.1.0"
+edition = "2024"
+description = "Original replacement BIOS images for game consoles (PlayStation first), built from public hardware documentation"
+license = "MIT"
+
+[dev-dependencies]
+aruanpsx = { git = "https://github.com/aruantec/AES_PSX", branch = "main" }
+png = "0.17"

@@ -1,0 +1,21 @@
+[package]
+name = "aruanbx-psx-tests"
+version = "0.1.0"
+edition = "2024"
+description = "PS-X EXE test programs for the AES-PSX kernel"
+license = "MIT"
+publish = false
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = false
+
+[profile.dev]
+panic = "abort"
+opt-level = "s"
+
+# Built by `cargo xtask build-tests psx` (nightly), not a workspace member.
+[workspace]
