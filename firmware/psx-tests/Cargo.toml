@@ -3,7 +3,8 @@ name = "aruanbx-psx-tests"
 version = "0.1.0"
 edition = "2024"
 description = "PS-X EXE test programs for the AES-PSX kernel"
-license = "MIT"
+# https://polyformproject.org/licenses/noncommercial/1.0.0
+license = "PolyForm-Noncommercial-1.0.0"
 publish = false
 
 [profile.release]

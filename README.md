@@ -36,4 +36,16 @@ cargo test --release
 
 ## License
 
-MIT. No console firmware is included or used.
+Copyright (c) 2026 aruantec
+
+The original code in this revision is available under the
+[PolyForm Noncommercial License 1.0.0](LICENSE). You can use, modify
+and share it for noncommercial purposes under those terms. Include the
+[license text or its URL](https://polyformproject.org/licenses/noncommercial/1.0.0)
+and any required notices when sharing copies.
+
+For commercial use outside the license, contact [aruantec](https://www.aruantec.com/).
+Earlier releases retain their original terms. Third-party material remains
+under its own licenses.
+
+No console firmware is included or used.

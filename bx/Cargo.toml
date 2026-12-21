@@ -3,7 +3,8 @@ name = "aruanbx"
 version = "0.1.0"
 edition = "2024"
 description = "Original replacement BIOS images for game consoles (PlayStation first), built from public hardware documentation"
-license = "MIT"
+# https://polyformproject.org/licenses/noncommercial/1.0.0
+license = "PolyForm-Noncommercial-1.0.0"
 
 [dev-dependencies]
 aruanpsx = { git = "https://github.com/aruantec/AES_PSX", branch = "main" }
