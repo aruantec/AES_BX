@@ -2,7 +2,7 @@
 members = ["bx", "xtask"]
 # Firmware crates target the consoles' CPUs and build with nightly
 # (`cargo xtask build <console>`); they are not workspace members.
-exclude = ["firmware/psx"]
+exclude = ["firmware/psx", "firmware/gcx", "firmware/ps2"]
 resolver = "3"
 
 [profile.release]

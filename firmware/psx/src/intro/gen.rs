@@ -113,9 +113,9 @@ fn glyph(c: char) -> (f64, Vec<Vec<P2>>) {
 /// exactly and adjacent pieces meet without seams.
 fn ramp(group: usize, y: f64) -> [f64; 3] {
     let (top, bot) = match group {
-        0 => ([215., 232., 255.], [40., 78., 178.]), // AES: blue chrome
+        0 => ([252., 255., 255.], [102., 158., 233.]), // AES: silver
         1 => ([235., 235., 240.], [110., 115., 135.]), // dash
-        2 => ([255., 236., 150.], [196., 72., 14.]), // PSX: gold
+        2 => ([255., 231., 155.], [239., 81., 29.]), // PSX: gold
         _ => ([192., 206., 234.], [40., 52., 90.]), // tagline: steel
     };
     let t = (y / 20.0).clamp(0.0, 1.0);
@@ -358,7 +358,7 @@ fn mesh(src: &mut String) {
     }
     let width = x - gap;
     let cx = width / 2.0;
-    let to3 = |p: P2, z: f64| [(p.0 - cx) * scale, -(p.1 - 10.0) * scale, z];
+    let to3 = |p: P2, z: f64| [(p.0 - cx + (p.1-10.)*0.21) * scale, -(p.1 - 10.0) * scale, z];
     let mut m = Mesh::new();
     for (group, pieces) in &glyphs {
         extrude(&mut m, *group, pieces, depth, &to3);

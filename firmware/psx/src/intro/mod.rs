@@ -37,16 +37,16 @@ mod data {
 }
 
 use data::{
-    FACES, N_FACES, N_STARS, N_VERTS, SIN, STARS, TAG_FACES, TAG_LETTERS, TAG_N_FACES,
-    TAG_N_VERTS, TAG_VERTS, VERTS,
+    FACES, N_FACES, N_STARS, N_VERTS, SIN, STARS, TAG_FACES, TAG_LETTERS, TAG_N_FACES, TAG_N_VERTS,
+    TAG_VERTS, VERTS,
 };
 
 // Work RAM (user area, free until the disc's executable is loaded).
 const WORK: u32 = 0x8010_0000;
 const OT_LEN: usize = 2048;
 const OT: [u32; 2] = [WORK, WORK + 0x2000];
-const PKT: [u32; 2] = [WORK + 0x4000, WORK + 0xA000];
-const PKT_SIZE: u32 = 0x6000;
+const PKT: [u32; 2] = [WORK + 0x4_0000, WORK + 0x4_C000];
+const PKT_SIZE: u32 = 0xC000;
 const SXY: u32 = WORK + 0x1_0000;
 const SZ: u32 = WORK + 0x1_1000;
 const MESH_V: u32 = WORK + 0x1_2000;
@@ -81,9 +81,9 @@ const E1_BASE: u32 = 0xE100_0000 | 0x600 | 1 << 5;
 
 /// The tagline's size relative to the logo (4.12): its letters are
 /// modelled at the logo's scale and shrunk by the transform.
-const TAG_K: i32 = 1900;
+const TAG_K: i32 = 1390;
 /// Where the tagline sits below the resting logo, in camera space.
-const TAG_TY: i32 = 112;
+const TAG_TY: i32 = 166;
 /// The tagline leans back a little (1/1024 turns) so its top bevels
 /// catch the light.
 const TAG_TILT: i32 = -40;
@@ -217,8 +217,16 @@ pub fn play() {
     gte::init(CX, CY, FOCAL, 256);
     copy_words(VERTS.as_ptr().cast(), MESH_V as *mut u32, N_VERTS * 2);
     copy_words(FACES.as_ptr().cast(), MESH_F as *mut u32, N_FACES * 8);
-    copy_words(TAG_VERTS.as_ptr().cast(), TAG_V as *mut u32, TAG_N_VERTS * 2);
-    copy_words(TAG_FACES.as_ptr().cast(), TAG_F as *mut u32, TAG_N_FACES * 8);
+    copy_words(
+        TAG_VERTS.as_ptr().cast(),
+        TAG_V as *mut u32,
+        TAG_N_VERTS * 2,
+    );
+    copy_words(
+        TAG_FACES.as_ptr().cast(),
+        TAG_F as *mut u32,
+        TAG_N_FACES * 8,
+    );
     let stars = unsafe { &mut *(STAR_RAM as *mut [Star; N_STARS]) };
     for (s, seed) in stars.iter_mut().zip(STARS.iter()) {
         s.x = seed[0] as i32;
@@ -304,6 +312,144 @@ fn init_gpu(pal: bool) {
     gp1(0x0400_0002); // DMA: CPU -> GP0
 }
 
+// Additive light reflected off the floor. All geometry is submitted
+// through the same GPU ordering table as the GTE meshes.
+#[unsafe(link_section = ".rom_text.intro")]
+fn halo(pk: &mut Packets, z: usize, x: i32, y: i32, rx: i32, ry: i32, c: u32) {
+    let pt = |a| xy(x + (cos(a) * rx >> 12), y + (sin(a) * ry >> 12));
+    let mut a = 0;
+    while a < 1024 {
+        pk.tri(z, 0x32, [c, 0, 0], [xy(x, y), pt(a), pt(a + 128)]);
+        a += 128;
+    }
+}
+
+#[unsafe(link_section = ".rom_text.intro")]
+fn spark(pk: &mut Packets, z: usize, x: i32, y: i32, k: u32) {
+    halo(pk, z, x, y, 43, 22, scale(rgb(18, 68, 124), k));
+    halo(pk, z, x, y, 11, 10, scale(rgb(99, 210, 255), k));
+    halo(pk, z, x, y, 34, 2, scale(rgb(130, 210, 255), k));
+    halo(pk, z, x, y, 2, 16, scale(rgb(255, 230, 184), k));
+    halo(pk, z, x, y, 4, 4, scale(rgb(255, 255, 255), k));
+}
+
+#[unsafe(link_section = ".rom_text.intro")]
+fn stage(pk: &mut Packets, z: usize, m: &Moment, k: u32) {
+    let f = m.f;
+    let cool = rgb(52, 163, 255);
+    let warm = rgb(255, 116, 44);
+    let landing = ramp(f, 65, 35) as u32 * k >> 8;
+    if landing > 0 {
+        // Streaks below the two halves of the metal lettering.
+        for i in 0..14 {
+            let x = 36 + i * 19;
+            let col = if i < 7 { cool } else { warm };
+            halo(
+                pk,
+                z,
+                x,
+                133,
+                16,
+                23 + (i * 19 % 33),
+                scale(col, landing * (17 + (i as u32 * 7 % 25)) >> 8),
+            );
+        }
+        halo(pk, z, 160, 130, 178, 4, scale(rgb(54, 88, 124), landing));
+        halo(pk, z, 160, 130, 187, 1, scale(rgb(130, 175, 223), landing));
+    }
+    if f >= 103 {
+        return;
+    }
+    let power = k * (256 - ramp(f, 63, 40)) as u32 >> 8;
+    let a = m.t16 * 7 / 4;
+    let travel = ramp(f, 7, 67);
+    let radius = sin(travel * 2) * 105 >> 12;
+    let point = |i: i32| {
+        let p = a - i * 17;
+        let x = CX + (radius * sin(p) >> 12);
+        let y = CY + 6 + ((radius * cos(p) >> 12) * 3 >> 3);
+        (x, y)
+    };
+    let (x, y) = point(0);
+    spark(pk, z, x, y, power);
+    halo(pk, z, x, 148, 8, 36, scale(rgb(46, 125, 179), power));
+    for i in 0..17 {
+        let (u, v) = point(i);
+        let (r, t) = point(i + 1);
+        let c = scale(rgb(159, 222, 255), power * (17 - i) as u32 / 18);
+        pk.line(z, 0x52, c, xy(u, v), scale(c, 215), xy(r, t));
+        pk.quad(
+            z,
+            0x3a,
+            [scale(c, 100), scale(c, 100), 0, 0],
+            [xy(u, v), xy(r, t), xy(u, v + 5), xy(r, t + 5)],
+        );
+    }
+    // A camera travelling along +Z through two lines of asymmetric
+    // cut prisms. The reflected faces extend down from the waterline.
+    for i in 0..14 {
+        let row = i >> 1;
+        let sign = if i & 1 == 0 { -1 } else { 1 };
+        let depth = 182 + row * 97 - travel * 2;
+        if depth < 70 {
+            continue;
+        }
+        let rise = ramp(f, 10 + row * 3, 24);
+        if rise == 0 {
+            continue;
+        }
+        let x = CX + sign * div(21900 + row * 620, depth);
+        if !(-55..375).contains(&x) {
+            continue;
+        }
+        let y = 110 + div(7900, depth);
+        let h = div((15400 + (i * 31 % 13) * 890) * rise, depth * 256);
+        let w = div(2400, depth).max(3);
+        let col = if (i + row) % 3 == 0 { warm } else { cool };
+        let c = scale(col, power);
+        let edge = scale(rgb(212, 240, 255), power);
+        let l = xy(x - w, y);
+        let r = xy(x + w, y);
+        let u = xy(x + w * 2, y - h);
+        let v = xy(x, y - h * 3 / 4);
+        let q = xy(x + w, y - h / 2);
+        halo(pk, z, x, y, w * 4, 5, scale(edge, 170));
+        halo(pk, z, x, y, w * 3, h, scale(c, 49));
+        pk.line(z, 0x52, edge, l, scale(edge, 132), v);
+        pk.line(z, 0x52, edge, v, c, u);
+        pk.line(z, 0x52, scale(c, 132), r, edge, u);
+        pk.tri(z, 0x32, [scale(c, 153), scale(c, 44), edge], [l, q, v]);
+        pk.tri(z, 0x30, [c, edge, scale(c, 56)], [v, u, q]);
+        pk.quad(
+            z,
+            0x38,
+            [scale(c, 70), scale(c, 18), c, scale(c, 38)],
+            [v, u, l, r],
+        );
+        pk.quad(
+            z,
+            0x3a,
+            [scale(c, 98), scale(c, 54), 0, 0],
+            [l, r, xy(x - w * 2, y + h), xy(x + w, y + h)],
+        );
+    }
+    let rad = 18 + f * 3;
+    let ring = |a| xy(CX + (cos(a) * rad >> 12), 148 + (sin(a) * rad >> 15));
+    let mut a = 0;
+    while a < 1024 {
+        pk.line(
+            z,
+            0x52,
+            scale(cool, power >> 1),
+            ring(a),
+            scale(cool, power >> 2),
+            ring(a + 32),
+        );
+        a += 32;
+    }
+    halo(pk, z, 160, 148, 215, 2, scale(rgb(65, 118, 176), power));
+}
+
 /// Build one frame's ordering table and packets. Within one OT entry
 /// the packet added last is drawn first.
 #[unsafe(link_section = ".rom_text.intro")]
@@ -318,7 +464,7 @@ fn build(buf: usize, m: &Moment, stars: &mut [Star; N_STARS]) {
     let back = OT_LEN - 1;
 
     // Approach: 0..4096 over the fly-in, eased out.
-    let e = ease_out(m.t16 * 4096 / (LAND * 16));
+    let e = ease_out((m.t16 - 50 * 16) * 4096 / ((LAND - 50) * 16));
     let away = 4096 - e;
     // Global brightness 0..256 for the fades: every colour (and the GTE
     // light colours) is scaled, a true multiplicative fade.
@@ -333,13 +479,14 @@ fn build(buf: usize, m: &Moment, stars: &mut [Star; N_STARS]) {
     // mask set off again so the logo's pixels stay unmasked. ---
     let w = pk.add(back, 1);
     unsafe { *w = 0xE600_0000 };
-    draw_stars(&mut pk, back, m, stars, away, k);
+    stage(&mut pk, back, m, k);
+    draw_stars(&mut pk, back, m, stars, away, k >> 1);
     let pulse = if f < LAND - 4 {
         0
     } else {
         256 - ramp(f, LAND - 4, 30)
     };
-    let g = (150 * e >> 12) + pulse * 2;
+    let g = (95 * e >> 12) + pulse * 2;
     let g = g as u32 * k >> 8;
     let gc = rgb(18 * g >> 8, 34 * g >> 8, 80 * g >> 8);
     let mut a = 0;
@@ -353,9 +500,9 @@ fn build(buf: usize, m: &Moment, stars: &mut [Star; N_STARS]) {
         a += 64;
     }
     let (top, mid, bot) = (
-        scale(rgb(2, 3, 16), k),
-        scale(rgb(12, 24, 70), k),
-        scale(rgb(0, 0, 5), k),
+        scale(rgb(1, 2, 8), k),
+        scale(rgb(9, 18, 38), k),
+        scale(rgb(0, 1, 7), k),
     );
     pk.quad(
         back,
@@ -373,20 +520,22 @@ fn build(buf: usize, m: &Moment, stars: &mut [Star; N_STARS]) {
 
     // --- The logo. ---
     let ph = m.t16 * 23 >> 6;
-    let yaw = -(away * 1024 >> 12) + ((sin(ph) * 22 >> 12) * e >> 12);
+    let yaw = -(away * 292 >> 12) + ((sin(ph) * 12 >> 12) * e >> 12);
     let pitch = -(away * 160 >> 12) + ((sin(ph * 3 / 4 + 200) * 12 >> 12) * e >> 12);
     let roll = away * 96 >> 12;
     let rot = rotation(yaw, pitch, roll);
     // Ease the apparent size (1/z), not z, so it grows steadily.
     let size = 245 + (e * (4096 - 245) >> 12); // 4096 = resting size
     let tz = div(REST_Z * 4096, size);
-    let ty = away * 900 >> 12;
+    let ty = div(away * tz, 40960);
     gte::set_transform(&rot, 0, ty, tz);
     let llm = mat_mul(&LIGHTS, &rot);
     let lc = LIGHT_COL.map(|c| c * k as i32 >> 8);
     let amb = AMBIENT.map(|c| c * k as i32 >> 8);
     gte::set_lights(&llm, &lc, amb);
-    draw_mesh(&mut pk, MESH_V, N_VERTS, MESH_F, N_FACES);
+    if f >= 52 {
+        draw_mesh(&mut pk, MESH_V, N_VERTS, MESH_F, N_FACES);
+    }
 
     // --- Light sweeps, drawn only where the mask bit is clear (the
     // logo). ---
@@ -399,10 +548,14 @@ fn build(buf: usize, m: &Moment, stars: &mut [Star; N_STARS]) {
 
     // --- Tagline and divider. ---
     tagline(&mut pk, f, ph, k);
-    let hw = (ramp(f, 110, 30) * 120) >> 8;
+    if (113..=144).contains(&f) {
+        let x = -38 + div((f - 106) * 440, 48);
+        spark(&mut pk, 0, x, CY - 19, k * 3 / 5);
+    }
+    let hw = (ramp(f, 110, 30) * 145) >> 8;
     if hw > 0 {
         let c = scale(rgb(60, 100, 160), k);
-        let y = CY + 38;
+        let y = CY + 30;
         pk.line(0, 0x52, 0, xy(CX - hw, y), c, xy(CX, y));
         pk.line(0, 0x52, c, xy(CX, y), 0, xy(CX + hw, y));
     }
@@ -439,6 +592,24 @@ fn draw_mesh(pk: &mut Packets, verts: u32, nv: usize, faces: u32, nf: usize) {
             let z = gte::avsz4(*sz.add(ia), *sz.add(ib), *sz.add(ic), *sz.add(id)) as usize;
             let z = z.clamp(2, OT_LEN - 2);
             let col = gte::light4(fc.nxy, fc.nz as i16 as u32, &fc.c);
+            // Project each front facet onto the floor with a vertical
+            // falloff. The back entry draws it under all lettering.
+            if verts as u32 == MESH_V && fc.kind == 0 && (b >> 16) < 130 {
+                let mirror =
+                    |v: u32| xy(v as i16 as i32, 132 + ((128 - (v >> 16) as i32) * 3 >> 2));
+                let tint = |v: u32, c: u32| scale(c, ((v >> 16).saturating_sub(78)).min(48));
+                pk.quad(
+                    OT_LEN - 2,
+                    0x3A,
+                    [
+                        tint(a, col[0]),
+                        tint(b, col[1]),
+                        tint(d, col[3]),
+                        tint(c, col[2]),
+                    ],
+                    [mirror(a), mirror(b), mirror(d), mirror(c)],
+                );
+            }
             let w = pk.add(z, 8);
             *w = col[0];
             *w.add(1) = a;
@@ -533,7 +704,11 @@ fn mat_vec(m: &[i32; 9], v: [i32; 3]) -> [i32; 3] {
 /// while it brightens; the whole line then sways with the logo.
 #[unsafe(link_section = ".rom_text.intro")]
 fn tagline(pk: &mut Packets, f: i32, ph: i32, bright: u32) {
-    let line = rotation(sin(ph) * 14 >> 12, TAG_TILT + (sin(ph * 3 / 4 + 200) * 8 >> 12), 0);
+    let line = rotation(
+        sin(ph) * 14 >> 12,
+        TAG_TILT + (sin(ph * 3 / 4 + 200) * 8 >> 12),
+        0,
+    );
     for (i, l) in TAG_LETTERS.iter().enumerate() {
         let t = ramp(f, 120 + i as i32 * 4, 20);
         if t == 0 {
